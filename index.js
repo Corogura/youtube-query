@@ -251,13 +251,28 @@ function addRemoveChannelButtonListeners() {
 
 async function fetchVideoStatus() {
     const videoDivs = document.getElementsByClassName('video-section');
-    const joinedIds = Array.from(videoDivs).map(div => div.getAttribute('videoid')).join(',');
-    try {
-        const response = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,liveStreamingDetails&id=${joinedIds}&hl=ja&key=${apiKey}`);
-        if (!response.ok) {
-            throw new Error('ネットワークエラーが発生しました。');
+    const videoIDs = Array.from(videoDivs).map(div => div.getAttribute('videoid'));
+
+    const chunks = [];
+    for (let i = 0; i < videoIDs.length; i += 50) {
+        chunks.push(videoIDs.slice(i, i + 50));
+    }
+
+    const responses = await Promise.all(chunks.map(async (batch) => {
+        try {
+            const response = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=snippet,liveStreamingDetails&id=${batch.join(',')}&hl=ja&key=${apiKey}`);
+            if (!response.ok) {
+                throw new Error('ネットワークエラーが発生しました。');
+            }
+            return await response.json();
+        } catch (error) {
+            console.error('Error fetching video data: ', error);
+            return null;
         }
-        const data = await response.json();
+    }));
+
+    for (const data of responses) {
+        if (!data) continue;
         for (const item of data.items) {
             const videoId = item.id;
             const statusP = document.getElementById(`status-${videoId}`);
@@ -279,8 +294,6 @@ async function fetchVideoStatus() {
                 videoTitle.innerHTML = item.snippet.localized.title;
             }
         }
-    } catch (error) {
-        console.error('Error fetching video status:', error);
     }
 }
 
